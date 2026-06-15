@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Techcoach Takenmanager</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{--bg:#f6f7fb;--card:#fff;--text:#172033;--muted:#667085;--line:#e4e7ec;--accent:#2563eb;--ok:#15803d;--danger:#b91c1c;--shadow:0 8px 24px rgba(16,24,40,.08);--radius:18px}
+    *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    header{padding:24px 18px 12px;max-width:1180px;margin:0 auto}h1{margin:0;font-size:32px;letter-spacing:-.03em}.sub{color:var(--muted);margin-top:4px}
+    main{max-width:1180px;margin:0 auto;padding:0 18px 40px}.topbar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0 18px}.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .panel{padding:16px}.userbox{display:flex;gap:8px;align-items:center}.userbox select,.input,textarea,select{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;font:inherit;color:var(--text)}button{border:0;border-radius:12px;padding:10px 13px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff}button.secondary{background:#eef2ff;color:#1e40af}button.ghost{background:#f2f4f7;color:#344054}button.danger{background:#fee2e2;color:var(--danger)}button.ok{background:#dcfce7;color:var(--ok)}button:disabled{opacity:.55;cursor:not-allowed}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.col h2{font-size:18px;margin:0 0 10px;display:flex;justify-content:space-between;gap:8px}.count{color:var(--muted);font-size:14px;font-weight:600}.list{display:flex;flex-direction:column;gap:10px;min-height:60px}.task{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff}.task-title{font-weight:800}.note{color:var(--muted);font-size:14px;margin-top:4px;white-space:pre-wrap}.meta{color:var(--muted);font-size:12px;margin-top:8px}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.form{display:grid;grid-template-columns:2fr 1fr auto;gap:8px;width:100%}.form textarea{grid-column:1/3;min-height:44px;resize:vertical}.suggestions{display:flex;gap:8px;flex-wrap:wrap}.suggestion{background:#fff;border:1px dashed #98a2b3;border-radius:999px;padding:8px 10px;cursor:pointer;color:#344054;font-size:14px}
+    .project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.project h3{margin:0 0 6px}.check{display:flex;align-items:center;gap:8px;margin:8px 0}.check input{width:18px;height:18px}.project-form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-bottom:14px}.project-form textarea{grid-column:1/3;min-height:44px}.progress{height:8px;background:#eef2f7;border-radius:999px;overflow:hidden;margin:10px 0}.bar{height:100%;background:var(--accent);width:0%}.small{font-size:13px;color:var(--muted)}.empty{color:var(--muted);font-size:14px;padding:10px;border:1px dashed var(--line);border-radius:12px;background:#fafafa}.footer-actions{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}.hide{display:none}.bottom-tools{margin-top:24px}.bottom-tools h2{margin-top:0}.idea-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.status{font-size:13px;color:var(--muted)}.error{background:#fff1f2;border-color:#fecdd3;color:#9f1239}.success{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
+    @media(max-width:850px){.grid,.project-grid,.idea-grid{grid-template-columns:1fr}.form,.project-form{grid-template-columns:1fr}.form textarea,.project-form textarea{grid-column:auto}.topbar{align-items:stretch}.userbox{width:100%}.userbox select{flex:1}}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Techcoach Takenmanager</h1>
+  <div class="sub">Gedeelde takenlijst: vandaag, open, projecten, ideeën en archief.</div>
+</header>
+<main>
+  <section class="topbar">
+    <div class="userbox card panel">
+      <strong>Ik ben</strong>
+      <select id="currentUser"></select>
+    </div>
+    <button class="secondary" onclick="showSection('tasks')">Taken</button>
+    <button class="secondary" onclick="showSection('projects')">Projecten</button>
+    <button class="secondary" onclick="showSection('ideas')">Ideeën</button>
+    <button class="ghost" onclick="loadAll()">Ververs</button>
+    <span id="syncStatus" class="status">Verbinden...</span>
+  </section>
+
+  <section id="tasksSection">
+    <div class="card panel" style="margin-bottom:16px">
+      <h2 style="margin-top:0">Nieuwe taak</h2>
+      <div class="form">
+        <input id="taskTitle" class="input" placeholder="Bijv. Batterijen opladen" />
+        <select id="taskStatus"><option value="today">Vandaag</option><option value="open">Open</option></select>
+        <button onclick="addTask()">Toevoegen</button>
+        <textarea id="taskNote" placeholder="Korte toelichting, optioneel"></textarea>
+      </div>
+      <div class="small" style="margin-top:10px">Terugkerende suggesties</div>
+      <div class="suggestions" id="suggestions"></div>
+    </div>
+    <div class="grid">
+      <div class="card panel col"><h2>Vandaag <span class="count" id="todayCount"></span></h2><div class="list" id="todayList"></div></div>
+      <div class="card panel col"><h2>Open <span class="count" id="openCount"></span></h2><div class="list" id="openList"></div></div>
+      <div class="card panel col"><h2>Recent afgerond <span class="count" id="doneCount"></span></h2><div class="list" id="doneList"></div></div>
+    </div>
+  </section>
+
+  <section id="projectsSection" class="hide">
+    <div class="card panel" style="margin-bottom:16px">
+      <h2 style="margin-top:0">Nieuw project</h2>
+      <div class="project-form">
+        <input id="projectTitle" class="input" placeholder="Bijv. Thema Ruimte" />
+        <input id="projectPeople" class="input" placeholder="Betrokkenen, bijv. Ingmar, collega" />
+        <button onclick="addProject()">Toevoegen</button>
+        <textarea id="projectDescription" placeholder="Korte beschrijving"></textarea>
+      </div>
+    </div>
+    <div class="project-grid" id="projectList"></div>
+  </section>
+
+  <section id="ideasSection" class="hide">
+    <div class="card panel" style="margin-bottom:16px">
+      <h2 style="margin-top:0">Nieuw idee</h2>
+      <div class="form">
+        <input id="ideaTitle" class="input" placeholder="Bijv. Nieuwe techniekuitdaging" />
+        <span></span>
+        <button onclick="addIdea()">Toevoegen</button>
+        <textarea id="ideaNote" placeholder="Korte toelichting, optioneel"></textarea>
+      </div>
+    </div>
+    <div class="idea-grid" id="ideaList"></div>
+  </section>
+
+  <section class="card panel bottom-tools">
+    <h2>Backup</h2>
+    <div class="small">Export/import is alleen voor noodgevallen of migratie. Normaal staat alles in Supabase.</div>
+    <div class="footer-actions">
+      <button class="ghost" onclick="exportData()">Exporteer backup</button>
+      <label class="ghost" style="border-radius:12px;padding:10px 13px;font-weight:700;cursor:pointer">Importeer backup<input type="file" accept="application/json" onchange="importData(event)" style="display:none"></label>
+    </div>
+  </section>
+</main>
+<script>
+const SUPABASE_URL = 'https://gtzohvwotzcpmxbxzzuf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_2JTQBQsB9_TMVCtirqoq1w_1iDx_yiO';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const suggestions = ['Batterijen opladen','Apparatuur opladen','Kaarten printen','Kaarten lamineren','Materiaal klaarzetten','Bus controleren'];
+let users = [], tasks = [], ideas = [], projects = [], projectTasks = [];
+function currentUserId(){return Number(document.getElementById('currentUser').value) || null;}
+function userName(id){const u=users.find(x=>Number(x.id)===Number(id)); return u?u.name:'-';}
+function setStatus(msg, type=''){const el=document.getElementById('syncStatus'); el.textContent=msg; el.className='status '+type;}
+function fmt(iso){if(!iso)return '-'; return new Date(iso).toLocaleString('nl-NL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}
+function showSection(section){document.getElementById('tasksSection').classList.toggle('hide',section!=='tasks');document.getElementById('projectsSection').classList.toggle('hide',section!=='projects');document.getElementById('ideasSection').classList.toggle('hide',section!=='ideas');}
+async function q(promise){const {data,error}=await promise; if(error){console.error(error); alert(error.message); throw error;} return data;}
+async function loadAll(){try{setStatus('Synchroniseren...');
+  users = await q(db.from('users').select('*').order('name'));
+  tasks = await q(db.from('tasks').select('*').order('created_at',{ascending:false}));
+  ideas = await q(db.from('ideas').select('*').order('created_at',{ascending:false}));
+  projects = await q(db.from('projects').select('*').order('created_at',{ascending:false}));
+  projectTasks = await q(db.from('project_tasks').select('*').order('id'));
+  renderUsers(); render(); setStatus('Gesynchroniseerd', 'success');
+}catch(e){setStatus('Niet gesynchroniseerd', 'error');}}
+function renderUsers(){const select=document.getElementById('currentUser'); const previous=localStorage.getItem('techcoach_current_user_id') || select.value; select.innerHTML = users.map(u=>`<option value="${u.id}">${escapeHtml(u.name)}</option>`).join(''); if(users.some(u=>String(u.id)===String(previous))) select.value=previous; select.onchange=()=>localStorage.setItem('techcoach_current_user_id', select.value);}
+async function addTask(titleFromSuggestion){const title=(titleFromSuggestion||document.getElementById('taskTitle').value).trim(); if(!title)return; const row={title,note:document.getElementById('taskNote').value.trim()||null,status:document.getElementById('taskStatus').value,created_by:currentUserId()}; await q(db.from('tasks').insert(row)); document.getElementById('taskTitle').value='';document.getElementById('taskNote').value=''; await loadAll();}
+async function moveTask(id,status){const row={status}; if(status==='done'){row.completed_by=currentUserId(); row.completed_at=new Date().toISOString();} else {row.completed_by=null; row.completed_at=null;} await q(db.from('tasks').update(row).eq('id',id)); await loadAll();}
+async function deleteTask(id){if(!confirm('Taak verwijderen?'))return; await q(db.from('tasks').delete().eq('id',id)); await loadAll();}
+function taskHtml(t){let buttons=''; if(t.status==='today') buttons += `<button class="ghost" onclick="moveTask(${t.id},'open')">Naar open</button>`; if(t.status==='open') buttons += `<button class="secondary" onclick="moveTask(${t.id},'today')">Naar vandaag</button>`; if(t.status!=='done') buttons += `<button class="ok" onclick="moveTask(${t.id},'done')">Klaar</button>`; buttons += `<button class="danger" onclick="deleteTask(${t.id})">Verwijder</button>`; return `<div class="task"><div class="task-title">${escapeHtml(t.title)}</div>${t.note?`<div class="note">${escapeHtml(t.note)}</div>`:''}<div class="meta">Aangemaakt: ${fmt(t.created_at)}${t.created_by?` · door ${escapeHtml(userName(t.created_by))}`:''}${t.completed_by?`<br>Afgerond door ${escapeHtml(userName(t.completed_by))} · ${fmt(t.completed_at)}`:''}</div><div class="actions">${buttons}</div></div>`}
+function renderTasks(){const today=tasks.filter(t=>t.status==='today'); const open=tasks.filter(t=>t.status==='open'); const done=tasks.filter(t=>t.status==='done').sort((a,b)=>new Date(b.completed_at)-new Date(a.completed_at)).slice(0,20); setList('todayList',today);setList('openList',open);setList('doneList',done); document.getElementById('todayCount').textContent=today.length;document.getElementById('openCount').textContent=open.length;document.getElementById('doneCount').textContent=done.length; document.getElementById('suggestions').innerHTML=suggestions.map(s=>`<span class="suggestion" onclick="addTask('${escapeAttr(s)}')">+ ${escapeHtml(s)}</span>`).join('');}
+function setList(id,items){document.getElementById(id).innerHTML=items.length?items.map(taskHtml).join(''):'<div class="empty">Geen items.</div>';}
+async function addProject(){const name=document.getElementById('projectTitle').value.trim(); if(!name)return; await q(db.from('projects').insert({name,people:document.getElementById('projectPeople').value.trim()||null,description:document.getElementById('projectDescription').value.trim()||null,created_by:currentUserId()})); document.getElementById('projectTitle').value='';document.getElementById('projectPeople').value='';document.getElementById('projectDescription').value=''; await loadAll();}
+async function addProjectItem(pid){const title=prompt('Nieuwe checklisttaak:'); if(!title)return; await q(db.from('project_tasks').insert({project_id:pid,title,done:false})); await loadAll();}
+async function toggleItem(iid,done){const row={done}; if(done){row.done_by=currentUserId(); row.done_at=new Date().toISOString();} else {row.done_by=null; row.done_at=null;} await q(db.from('project_tasks').update(row).eq('id',iid)); await loadAll();}
+async function deleteProject(pid){if(!confirm('Project verwijderen?'))return; await q(db.from('projects').delete().eq('id',pid)); await loadAll();}
+function renderProjects(){document.getElementById('projectList').innerHTML=projects.length?projects.map(p=>{const items=projectTasks.filter(i=>Number(i.project_id)===Number(p.id));const total=items.length;const done=items.filter(i=>i.done).length;const pct=total?Math.round(done/total*100):0;return `<div class="card panel project"><h3>${escapeHtml(p.name)}</h3>${p.description?`<div class="note">${escapeHtml(p.description)}</div>`:''}<div class="small">Betrokken: ${escapeHtml(p.people||'niet ingevuld')}</div><div class="progress"><div class="bar" style="width:${pct}%"></div></div><div class="small">${done}/${total} klaar</div>${items.map(i=>`<label class="check"><input type="checkbox" ${i.done?'checked':''} onchange="toggleItem(${i.id}, this.checked)"><span>${escapeHtml(i.title)}</span></label>`).join('')}<div class="footer-actions"><button class="secondary" onclick="addProjectItem(${p.id})">Checklist toevoegen</button><button class="danger" onclick="deleteProject(${p.id})">Verwijder project</button></div></div>`}).join(''):'<div class="empty">Geen projecten.</div>';}
+async function addIdea(){const title=document.getElementById('ideaTitle').value.trim(); if(!title)return; await q(db.from('ideas').insert({title,note:document.getElementById('ideaNote').value.trim()||null,created_by:currentUserId()})); document.getElementById('ideaTitle').value='';document.getElementById('ideaNote').value=''; await loadAll();}
+async function deleteIdea(id){if(!confirm('Idee verwijderen?'))return; await q(db.from('ideas').delete().eq('id',id)); await loadAll();}
+async function ideaToProject(id){const idea=ideas.find(i=>Number(i.id)===Number(id)); if(!idea)return; await q(db.from('projects').insert({name:idea.title,description:idea.note||null,people:null,created_by:currentUserId()})); await q(db.from('ideas').delete().eq('id',id)); showSection('projects'); await loadAll();}
+function renderIdeas(){document.getElementById('ideaList').innerHTML=ideas.length?ideas.map(i=>`<div class="card panel task"><div class="task-title">${escapeHtml(i.title)}</div>${i.note?`<div class="note">${escapeHtml(i.note)}</div>`:''}<div class="meta">Aangemaakt: ${fmt(i.created_at)}${i.created_by?` · door ${escapeHtml(userName(i.created_by))}`:''}</div><div class="actions"><button class="secondary" onclick="ideaToProject(${i.id})">Maak project</button><button class="danger" onclick="deleteIdea(${i.id})">Verwijder</button></div></div>`).join(''):'<div class="empty">Geen ideeën.</div>';}
+function exportData(){const all={users,tasks,ideas,projects,projectTasks,exportedAt:new Date().toISOString()};const blob=new Blob([JSON.stringify(all,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='techcoach-takenmanager-backup.json';a.click();URL.revokeObjectURL(a.href);}
+async function importData(e){const file=e.target.files[0]; if(!file)return; const reader=new FileReader(); reader.onload=async()=>{try{const imported=JSON.parse(reader.result); if(!confirm('Importeren voegt data toe aan Supabase. Doorgaan?'))return; for(const t of imported.tasks||[]) await q(db.from('tasks').insert({title:t.title,note:t.note||null,status:t.status||'open',created_by:currentUserId()})); for(const i of imported.ideas||[]) await q(db.from('ideas').insert({title:i.title,note:i.note||null,created_by:currentUserId()})); await loadAll();}catch(err){alert('Dit bestand kan niet worden geïmporteerd.')}}; reader.readAsText(file);}
+function escapeHtml(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+function escapeAttr(s){return String(s).replace(/[\\']/g,'\\$&');}
+function render(){renderTasks();renderProjects();renderIdeas();}
+loadAll(); setInterval(loadAll, 30000);
+</script>
+</body>
+</html>
